@@ -65,7 +65,8 @@ window.Fps = (function () {
     g.fillStyle = "rgba(0,0,0,0.25)";
     for (let i = 1; i < 30; i++) { const y = horizon + K * WALL_H / 2 / i; if (y > RH) continue; g.fillRect(0, y, RW, 1); }
 
-    // 벽
+    // 벽 열마다 색상 문자열을 생성하고 파싱하지 않는다.
+    g.fillStyle = "#000";
     for (let x = 0; x < RW; x++) {
       const camX = 2 * x / RW - 1;
       const rdx = dirX + planeX * camX, rdy = dirY + planeY * camX;
@@ -90,7 +91,8 @@ window.Fps = (function () {
       if ((side === 0 && rdx > 0) || (side === 1 && rdy < 0)) texX = tw - texX - 1;
       g.drawImage(tx, texX, 0, 1, th, x, top, 1, lineH);
       let b = (spot ? atten(perp) : brightness(camX, perp, flick, st.ambient, st.glow)) * (side ? 0.74 : 1);
-      g.fillStyle = `rgba(0,0,0,${1 - b})`; g.fillRect(x, top, 1, lineH);
+      g.globalAlpha = 1 - b; g.fillRect(x, top, 1, lineH);
+      g.globalAlpha = 1;
     }
 
     if (spot) applyBeam(g, beamX, beamY, beamR, flick);

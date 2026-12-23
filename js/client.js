@@ -16,7 +16,7 @@ window.Client = (function () {
   let running = false, raf = 0, last = 0, moving = false;
   let fuses = [], breakerPos = null;
   let onEnd = null, grain = null, wrongFlashT = 0, bobT = 0;
-  let intro = null, gore = false, flashOn = 1, locked = false, look = 0, mapOpen = false, mapImg = null;
+  let intro = null, gore = false, flashOn = 1, locked = false, look = 0, mapOpen = false, lastMini = null;
   let slitSnap = null;
   let myCarry = 0, myMed = false;
   let lightOn = true, lightTipShown = false, hideTipShown = false, turnVel = 0, prevA = 0;
@@ -40,7 +40,7 @@ window.Client = (function () {
     document.body.classList.toggle("pc", !isTouch);
     fuses = MapUtil.fuses(); breakerPos = MapUtil.find("B")[0]; S = null; mon = { x: -99, y: -99, tx: -99, ty: -99, state: "sleep", a: 0, speed: 0 };
     monsters = [mon];
-    setupInput(); makeGrain(); mapImg = null; mapOpen = false; look = 0; lightOn = true; el("btn-light").classList.add("on");
+    setupInput(); makeGrain(); lastMini = null; mapOpen = false; look = 0; lightOn = true; el("btn-light").classList.add("on");
     running = true; last = performance.now();
     raf = requestAnimationFrame(frame);
     Horror.init(); Horror.resume();
@@ -88,6 +88,7 @@ window.Client = (function () {
     const g = grain.getContext("2d"); const img = g.createImageData(128, 128);
     for (let i = 0; i < img.data.length; i += 4) { const v = Math.random() * 255; img.data[i] = img.data[i + 1] = img.data[i + 2] = v; img.data[i + 3] = 30; }
     g.putImageData(img, 0, 0);
+    grain = ctx.createPattern(grain, "repeat");
   }
 
   function toggleMap() { mapOpen = !mapOpen; if(mapOpen) mapFloor=MapUtil.floorAt(pos.x,pos.y); }
@@ -459,27 +460,35 @@ window.Client = (function () {
     const visible=monsters.filter(m=>m.state!=="dormant"&&MapUtil.sameFloor(m,pos));
     return visible.sort((a,b)=>Math.hypot(a.x-pos.x,a.y-pos.y)-Math.hypot(b.x-pos.x,b.y-pos.y))[0] || {x:-99,y:-99,tx:-99,ty:-99,state:"sleep",a:0,speed:0};
   }
+  let teamHtml = "";
+  function setText(node, value) {
+    if (node.textContent !== value) node.textContent = value;
+  }
   function updateHud() {
     el("floor-map-tabs").style.display=mapOpen?"flex":"none";
     for(const f of [1,2]) el("map-floor-"+f).classList.toggle("primary",mapFloor===f);
     const n = nearest(); const b = el("btn-act");
     const label = stairPending ? "이동 중…" : !n ? "" : n.kind === "stairs" ? `${n.stair.to.floor}층으로 ${n.stair.floor===1?"올라가기":"내려가기"}` : n.kind === "fuse" ? "셀 꺼내기" : n.kind === "breaker" ? (myCarry > 0 ? `셀 넣기 (${myCarry})` : "발전기 가동") : n.kind === "cctv" ? "CCTV" : n.kind === "med" ? "구급상자" : n.kind === "hide" ? "숨기" : n.kind === "unhide" ? "나오기" : "구조 (꾹)";
-    b.textContent = !isTouch && label ? (n.kind === "rev" ? "E 꾹 · " : "E · ") + label.replace(" (꾹)", "") : label; b.classList.toggle("on", !!n && !down && !escaped && !modal && phase === "play");
+    setText(b, !isTouch && label ? (n.kind === "rev" ? "E 꾹 · " : "E · ") + label.replace(" (꾹)", "") : label); b.classList.toggle("on", !!n && !down && !escaped && !modal && phase === "play");
     if (S) {
       const fixed = countBits(S.f);
       const room = MapUtil.roomAt(pos.x, pos.y);
       void fixed;
-      el("hud-fuse").textContent = `${MapUtil.floorAt(pos.x,pos.y)}층 · 발전기 ${S.ins || 0}/${S.req} · 손 ${"◆".repeat(myCarry)}${"◇".repeat(Math.max(0, 2 - myCarry))}` + (myMed ? " · ✚" : "") + (S.cc ? ` · CCTV ${S.cc}` : "") + (S.e ? " · 출구 열림" : "") + (room ? ` · ${room.name}` : "");
-      el("hud-time").textContent = fmt(S.tm);
+      setText(el("hud-fuse"), `${MapUtil.floorAt(pos.x,pos.y)}층 · 발전기 ${S.ins || 0}/${S.req} · 손 ${"◆".repeat(myCarry)}${"◇".repeat(Math.max(0, 2 - myCarry))}` + (myMed ? " · ✚" : "") + (S.cc ? ` · CCTV ${S.cc}` : "") + (S.e ? " · 출구 열림" : "") + (room ? ` · ${room.name}` : ""));
+      setText(el("hud-time"), fmt(S.tm));
       const md = Math.hypot(mon.x - pos.x, mon.y - pos.y);
       el("hud-noise").style.width = (mon.state === "sleep" ? 0 : Math.max(0, 100 - md * 8)) + "%";
-      el("hud-safe").textContent = (S.safe > 0 ? `아직 조용하다 … ${S.safe} · ` : "") + (S.second===0?`두 번째 개체: 셀 ${fixed}/${S.thr}개 회수 시 출현`:S.second===1?"두 번째 개체 출현 · 두 층 모두 주의":"");
-      el("hud-team").innerHTML = S.p.map((p, i) => `<span class="${p[4] ? 'dn' : ''} ${p[6] ? 'esc' : ''}" style="color:${colors[i % colors.length]}">${p[6] ? "✓" : p[4] ? "✕" : "●"} ${names[p[0]] || "?"} (${MapUtil.floorAt(p[1],p[2])}층)</span>`).join(" ");
+      setText(el("hud-safe"), (S.safe > 0 ? `아직 조용하다 … ${S.safe} · ` : "") + (S.second===0?`두 번째 개체: 셀 ${fixed}/${S.thr}개 회수 시 출현`:S.second===1?"두 번째 개체 출현 · 두 층 모두 주의":""));
+      const html = S.p.map((p, i) => `<span class="${p[4] ? 'dn' : ''} ${p[6] ? 'esc' : ''}" style="color:${colors[i % colors.length]}">${p[6] ? "✓" : p[4] ? "✕" : "●"} ${names[p[0]] || "?"} (${MapUtil.floorAt(p[1],p[2])}층)</span>`).join(" ");
+      if (html !== teamHtml) {
+        el("hud-team").innerHTML = html;
+        teamHtml = html;
+      }
     }
     el("btn-light").classList.toggle("on", lightOn);
     el("lock-hint").style.display = (!isTouch && !locked && !modal && !mapOpen && !Options.isOpen && !escaped && !intro && !down && phase === "play") ? "block" : "none";
     el("toast").style.visibility = mapOpen ? "hidden" : "";
-    el("toast").textContent = toast.t > 0 ? toast.text : "";
+    setText(el("toast"), toast.t > 0 ? toast.text : "");
     el("toast").style.opacity = toast.t > 0 ? Math.min(1, toast.t) : 0;
   }
   const countBits = n => { let c = 0; while (n) { c += n & 1; n >>= 1; } return c; };
@@ -489,6 +498,9 @@ window.Client = (function () {
   function render(now) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+    const mini = el("minimap");
+    const hideMini = !!(escaped || intro || mapOpen || fx.jump || modal || Options.isOpen || !connectionReady);
+    if (mini.hidden !== hideMini) mini.hidden = hideMini;
     if (escaped) { renderEscaped(); return; }
     if (intro) { renderIntro(now); return; }
     const sh = fx.shake * 10;
@@ -506,7 +518,7 @@ window.Client = (function () {
     if (down) drawDowned(ctx, now);
     postFx(ctx, now);
     if (mapOpen && !fx.jump) drawMap(ctx, now);
-    else if (S && S.cc > 0 && !fx.jump && !down) drawCctv(ctx, now);
+    else if (!mini.hidden) drawMinimap(mini, view, now);
     if (fx.jump) drawJumpScare(ctx, now);
   }
 
@@ -530,13 +542,44 @@ window.Client = (function () {
     for(const st of MapUtil.stairs)if(st.floor===floor){const x=(st.x+.5)*s,y=(st.y+.5-f.y0)*s;g.fillStyle="#7fffc5";g.fillRect(x-6,y-6,12,12);g.textAlign=st.x<MAP_W/2?"left":"right";g.fillText(`${st.label} → ${st.to.floor}층`,x+(st.x<MAP_W/2?10:-10),y-8);}
     mapImages.set(floor,c);return c;
   }
-  function drawCctv(c,now){
-    const floor=MapUtil.floorAt(pos.x,pos.y),f=MapUtil.floorInfo(floor),img=buildMap(floor);
-    const mw=Math.min(W*.34,300),k=mw/img.width,mh=img.height*k,ox=W-mw-10,top=64,u=k*8,oy=top-f.y0*u;
-    c.save();c.globalAlpha=.88;c.fillStyle="#000";c.fillRect(ox-4,top-20,mw+8,mh+24);c.drawImage(img,ox,top,mw,mh);c.globalAlpha=1;
-    drawMarks(c,ox,oy,u,now,floor);c.fillStyle="#9bdcff";c.beginPath();c.arc(ox+pos.x*u,oy+pos.y*u,Math.max(3,u*.7),0,7);c.fill();
-    const other=monsters.filter(m=>!['sleep','dormant'].includes(m.state)&&MapUtil.floorAt(m.x,m.y)!==floor).length;
-    c.fillStyle="#ff6060";c.font="bold 12px sans-serif";c.textAlign="left";c.fillText(`● CCTV ${floor}층 · ${S.cc}s${other?` · ${floor===1?2:1}층에 괴물 ${other}`:""}`,ox,top-6);c.restore();
+  const headings = ["동", "남동", "남", "남서", "서", "북서", "북", "북동"];
+  function drawMinimap(canvas, view, now) {
+    const { x, y, a } = view;
+    const cctv = !down && S && S.cc > 0;
+    if (!cctv && lastMini && x === lastMini.x && y === lastMini.y && a === lastMini.a) return;
+    lastMini = cctv ? null : { x, y, a };
+    const floor = MapUtil.floorAt(x, y), img = buildMap(floor);
+    const u = img.width / MAP_W, top = 60, oy = top - MapUtil.floorInfo(floor).y0 * u;
+    if (canvas.width !== img.width || canvas.height !== img.height + top) {
+      canvas.width = img.width;
+      canvas.height = img.height + top;
+    }
+    const c = canvas.getContext("2d");
+    c.fillStyle = "#0b1519";
+    c.fillRect(0, 0, img.width, top);
+    c.drawImage(img, 0, top);
+    c.font = "bold 44px sans-serif";
+    c.fillStyle = "#99fff1";
+    const heading = headings[Math.round(a * 4 / Math.PI) & 7];
+    c.fillText(`${floor}층 · ${heading}`, 14, 46);
+    if (cctv) {
+      // 작은 화면에서도 CCTV 표식의 최소 크기를 유지한다.
+      c.save();
+      c.scale(3, 3);
+      drawMarks(c, 0, oy / 3, u / 3, now, floor);
+      c.restore();
+      const other = monsters.filter(m => !["sleep","dormant"].includes(m.state) && MapUtil.floorAt(m.x,m.y) !== floor).length;
+      c.fillStyle = "#ff8080";
+      c.fillText(`● CCTV ${S.cc}s${other ? ` · ${floor === 1 ? 2 : 1}층 괴물 ${other}` : ""}`, 225, 46, img.width - 235);
+    }
+    c.save();
+    c.translate(x * u, oy + y * u);
+    c.rotate(a);
+    c.beginPath();
+    c.moveTo(34, 0); c.lineTo(-17, -19); c.lineTo(-9, 0); c.lineTo(-17, 19); c.closePath();
+    c.strokeStyle = "#001316"; c.lineWidth = 9; c.lineJoin = "round"; c.stroke();
+    c.fillStyle = "#40ffec"; c.fill();
+    c.restore();
   }
   function drawMap(c,now){
     const floor=mapFloor,f=MapUtil.floorInfo(floor),img=buildMap(floor);
@@ -577,7 +620,7 @@ window.Client = (function () {
     g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,0.8)");
     c.fillStyle = g; c.fillRect(0, 0, W, H);
     c.save(); c.globalAlpha = 0.45 + fx.static * 0.55; c.translate(Math.random() * 128, Math.random() * 128);
-    c.fillStyle = c.createPattern(grain, "repeat"); c.fillRect(-128, -128, W + 128, H + 128); c.restore();
+    c.fillStyle = grain; c.fillRect(-128, -128, W + 128, H + 128); c.restore();
     if (wrongFlashT > 0 && Math.random() < 0.5) { c.fillStyle = `rgba(255,255,255,${0.08 * wrongFlashT})`; for (let i = 0; i < 6; i++) c.fillRect(0, Math.random() * H, W, 2 + Math.random() * 6); }
     if (fx.spotted > 0.02) { c.fillStyle = `rgba(120,0,0,${fx.spotted * 0.35})`; c.fillRect(0, 0, W, H); }
     if (fx.fade > 0.02) { c.fillStyle = `rgba(0,0,0,${fx.fade})`; c.fillRect(0, 0, W, H); }
@@ -605,7 +648,7 @@ window.Client = (function () {
       const g = c.createRadialGradient(-base * 0.1, -base * 0.2, base * 0.1, 0, 0, base);
       g.addColorStop(0, "#e9e2d6"); g.addColorStop(0.6, "#bdb3a5"); g.addColorStop(1, "#5a5048");
       c.fillStyle = g; jag(c, 0, 0, base * 0.6, base, 40, 0.07, 0); c.fill();
-      c.save(); c.clip(); c.globalAlpha = 0.9; c.fillStyle = c.createPattern(grain, "repeat"); c.fillRect(-base, -base * 1.2, base * 2, base * 2.4);
+      c.save(); c.clip(); c.globalAlpha = 0.9; c.fillStyle = grain; c.fillRect(-base, -base * 1.2, base * 2, base * 2.4);
       c.strokeStyle = "rgba(70,0,0,0.75)"; c.lineWidth = 1.5;
       for (let i = 0; i < 18; i++) { c.beginPath(); let x = (Math.random() - 0.5) * base, y = (Math.random() - 0.5) * base * 1.6; c.moveTo(x, y); for (let k = 0; k < 4; k++) { x += (Math.random() - 0.5) * base * 0.3; y += (Math.random() - 0.5) * base * 0.3; c.lineTo(x, y); } c.stroke(); }
       c.restore();

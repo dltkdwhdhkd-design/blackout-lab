@@ -51,6 +51,16 @@ input, select { font: inherit; background: #0d0e11; color: #eee; border: 1px sol
 #lock-hint { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); padding: 6px 12px; border-radius: 6px; background: rgba(0,0,0,0.6); color: #cfc8bc; font-size: 0.85rem; pointer-events: none; white-space: nowrap; display: none; }
 #hud-noise-wrap { height: 4px; background: rgba(255,255,255,0.08); margin-top: 6px; border-radius: 2px; overflow: hidden; }
 #hud-noise { height: 100%; width: 0; background: linear-gradient(90deg, #5a0000, #ff2020); transition: width 0.3s; }
+#minimap {
+  float: right; width: min(38vw, 35vh, 260px); height: auto; margin: 7px 0 0 8px;
+  border: 1px solid #659995; border-radius: 5px; background: #090f12;
+  box-shadow: 0 2px 10px #0009; pointer-events: none;
+}
+@media (max-width: 540px) {
+  #hud-top { gap: 6px; }
+  #hud-top > span:last-child { white-space: nowrap; }
+  #hud-fuse { font-size: .78rem; }
+}
 #hud-safe { color: #8f8a82; font-size: 0.8rem; margin-top: 4px; }
 #hud-team { margin-top: 4px; font-size: 0.8rem; display: flex; gap: 10px; flex-wrap: wrap; }
 #hud-team .dn { opacity: 0.5; text-decoration: line-through; } #hud-team .esc { opacity: 0.6; }
